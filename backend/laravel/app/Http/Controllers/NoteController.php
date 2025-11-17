@@ -5,80 +5,135 @@ namespace App\Http\Controllers;
 use App\Models\Note;
 use App\Http\Requests\NoteStoreRequest;
 use App\Http\Requests\NoteUpdateRequest;
+use App\Services\NoteService;
+use Illuminate\Foundation\Mix;
+use Illuminate\Http\JsonResponse;
 
 class NoteController extends Controller
 {
-    /**
-     * GET / api/notes
-     */
-    public function index()
-    {
-        /**
-         * 모든 메모 목록 조회
-         * orderBy('컬럼명', '정렬방식(asc|desc)') -> get() 메서드 사용
-         * -> 목록 조회용 액션
-         */
-        $notes = Note::orderBy('id', 'desc')->get();
-
-        return response() -> json([
-            'success' => true,
-            'data' => $notes,     
-        ]);
+    public function __construct(
+        private NoteService $noteService,
+    ) {
     }
 
     /**
-     * POST / api/notes
+     * 공통 성공 응답 헬퍼
+     * @param mixed $data
+     * @param string|null $message
+     * @return JsonResponse
      */
-    public function store(NoteStoreRequest $request)
+    private function success(
+        mixed $data = null,
+        int $status = 200,
+        ?string $message = null,
+        array $meta = []
+    ) : JsonResponse {
+        $payload = [
+            'success' => true,
+            'data' => $data,
+        ];
+
+        if ($message !== null) {
+            $payload['message'] = $message;
+        }
+
+        if (! empty($meta)) {
+            $payload['meta'] = $meta;
+        }
+
+        return response()->json($payload, $status);
+    }
+
+    /**
+     * GET /api/notes
+     * 페이지네이션 목록 조회
+     * @return JsonResponse
+     */
+    public function index() : JsonResponse
     {
-        // FormRequest에서 검증이 끝났으므로 validated()로 검증된 데이터만 가져옴
+        // page, per_page 쿼리 파라미터는 나중에 처리
+        $perPage = 10;
+        
+        $paginator = $this->noteService->listNotes($perPage);
+        
+        return $this->success(
+            data: $paginator->items(),
+            status: 200,
+            message: null,
+            meta: [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ]
+        );
+    }
+
+    /**
+     * POST /api/notes
+     * 메모 생성
+     * @param NoteStoreRequest $request
+     * @return JsonResponse
+     */
+    public function store(NoteStoreRequest $request) : JsonResponse
+    {
+        $validated = $request->validated();
+        
+        $note = $this->noteService->createNote($validated);
+
+        return $this->success(
+            data: $note,
+            status: 201,
+        );
+    }
+
+    /**
+     * GET /api/notes/{note}
+     * 메모 단건 조회
+     * @param Note $note
+     * @return JsonResponse
+     */
+    public function show(Note $note) : JsonResponse
+    {
+        $note = $this->noteService->getNote($note);
+    
+        return $this->success(
+            data: $note
+        );
+    }
+
+    /**
+     * PUT /api/notes/{note}
+     * 메모 수정
+     * @param NoteUpdateRequest $request
+     * @param Note $note
+     * @return JsonResponse
+     */
+    public function update(NoteUpdateRequest $request, Note $note) : JsonResponse
+    {
         $validated = $request->validated();
 
-        // create()는 $fillable 속성에 정의된 필드만 대량 할당 가능
-        $note = Note::create($validated);
+        $note = $this->noteService->updateNote($note, $validated);
 
-        return response() -> json([
-            'success' => true,
-            'data' => $note,
-        ], 201); // 201 Created
+        return $this->success(
+            data: $note
+        );
     }
-
+    
     /**
-     * GET / api/notes/{note}
+     * DELETE /api/notes/{note}
+     * 메모 삭제
+     * @param Note $note
+     * @return JsonResponse
      */
-    public function show(Note $note)
+    public function destroy(Note $note) : JsonResponse
     {
-        // 라우트 모델 바인딩으로 $note 인스턴스가 자동으로 주입됨
-        return response() -> json([
-            'success' => true,
-            'data' => $note,
-        ]);
-    }
+        $this->noteService->deleteNote($note);
 
-    /**
-     * PUT / api/notes/{note}
-     */
-    public function update(NoteUpdateRequest $request, Note $note)
-    {
-        $validated = $request->validated();
-
-        $note->update($validated);
-
-        return response() -> json([
-            'success' => true,
-            'data' => $note,
-        ]);
-    }
-
-    /**
-     * DELETE / api/notes/{note}
-     */
-    public function destroy(Note $note)
-    {
-        $note->delete();
-
-        return response() -> json([
-            'success' => true, 
-        ], 204); // 내용 없는 성공 응답
-    }
+        return $this->success(
+            data: null,
+            status: 200,
+            message: '메모가 삭제되었습니다.'
+        );
+    }   
 }
