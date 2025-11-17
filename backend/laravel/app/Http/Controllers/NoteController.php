@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Note;
-use Illuminate\Http\Request;
+use App\Http\Requests\NoteStoreRequest;
+use App\Http\Requests\NoteUpdateRequest;
 
 class NoteController extends Controller
 {
@@ -28,13 +29,10 @@ class NoteController extends Controller
     /**
      * POST / api/notes
      */
-    public function store(Request $request)
+    public function store(NoteStoreRequest $request)
     {
-        // 간단 검증
-        $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'content' => 'required|string',
-        ]);
+        // FormRequest에서 검증이 끝났으므로 validated()로 검증된 데이터만 가져옴
+        $validated = $request->validated();
 
         // create()는 $fillable 속성에 정의된 필드만 대량 할당 가능
         $note = Note::create($validated);
@@ -60,12 +58,9 @@ class NoteController extends Controller
     /**
      * PUT / api/notes/{note}
      */
-    public function update(Request $request, Note $note)
+    public function update(NoteUpdateRequest $request, Note $note)
     {
-        $validated = $request->validate([
-            'title' => 'sometimes|required|string|max:255',
-            'content' => 'sometimes|required|string',
-        ]);
+        $validated = $request->validated();
 
         $note->update($validated);
 
